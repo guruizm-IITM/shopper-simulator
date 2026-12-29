@@ -64,12 +64,17 @@ python -m simulator summarize
 pytest
 ```
 
-## Free-Tier Quota Handling
+## Free-Tier Quota Handling & Retries
 
 - Requests are paced with `SIMULATOR_MIN_SECONDS_BETWEEN_LLM_CALLS` (default `4.5s`).
-- Transient HTTP 429 / 5xx / timeout errors retry with exponential backoff.
+- `GeminiProvider` explicitly pins Google GenAI SDK retries to one attempt (`HttpRetryOptions(attempts=1)`) so retries are never duplicated between the SDK and application layer.
+- Application-level retries are bounded by `SIMULATOR_MAX_LLM_RETRIES` (default `3`, up to 4 total attempts) for transient HTTP statuses `408`, `429`, `500`, `502`, `503`, `504`, and request timeouts.
+- Backoff is exponential with jitter (`2.0s` base, `12.0s` base for `429`, capped at `60.0s`). Valid `Retry-After` headers (numeric seconds or HTTP-date) are respected and capped at `60.0s`.
+- Permanent errors (such as `400`, `401`, `403`, `404`) fail immediately without retrying.
+- Malformed JSON responses from Gemini are retried at most once (`min(max_retries, 1)`).
+- When a shopper turn decision fails strict Pydantic schema validation, `ShopperAgent` performs up to one corrective retry with field-level validation feedback. If validation still fails, the run is recorded transparently as `simulator_error` (unrated) and the batch continues to the next persona.
 - Daily quota exhaustion stops the batch cleanly and still persists completed runs.
-- Each turn uses 1 Gemini call for the shopper; each completed run adds 1 call for the shopper rating and 1 independent call for the Analyst.
+- Each turn normally uses 1 Gemini call for the shopper (or 2 if a corrective validation retry is needed); each completed run adds 1 call for the shopper rating and 1 independent call for the Analyst.
 
 ## Known Limitations
 

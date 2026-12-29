@@ -289,6 +289,47 @@ def test_batch_report_surfaces_normalized_terminations_only_when_present() -> No
     assert "abandoned_no_match" in batch_md
 
 
+def test_batch_report_surfaces_simulation_errors_only_when_present() -> None:
+    clean_run = _make_result(
+        run_id="clean_1",
+        is_mock=False,
+        persona_name="Clean Persona",
+        rating=8.0,
+    )
+    assert "## Simulation Errors" not in format_batch_markdown([clean_run])
+
+    rating_failed_run = _make_result(
+        run_id="rating_err_1",
+        is_mock=False,
+        persona_name="Rating Error Persona",
+        rating=None,
+        termination=TerminationReason.NATURAL_END,
+    ).model_copy(
+        update={
+            "simulation_error": "Rating: Gemini request failed (status=503, attempts=4): Unavailable"
+        }
+    )
+    sim_err_run = _make_result(
+        run_id="sim_err_1",
+        is_mock=False,
+        persona_name="Sim Error Persona",
+        rating=None,
+        termination=TerminationReason.SIMULATOR_ERROR,
+    ).model_copy(
+        update={
+            "simulation_error": "Turn 2: Shopper turn decision failed validation after 2 attempt(s): budget_update"
+        }
+    )
+
+    batch_md = format_batch_markdown([clean_run, rating_failed_run, sim_err_run])
+    assert "## Simulation Errors" in batch_md
+    assert "`rating_err_1` (`natural_end`)" in batch_md
+    assert "status=503" in batch_md
+    assert "`sim_err_1` (`simulator_error`)" in batch_md
+    assert "budget_update" in batch_md
+    assert "`clean_1`" not in batch_md.split("## Simulation Errors", 1)[1]
+
+
 def test_whitespace_only_revisions_normalize_to_unknown() -> None:
     ws_rev = _make_result(
         run_id="ws_1",

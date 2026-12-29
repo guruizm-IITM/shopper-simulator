@@ -7,6 +7,8 @@ import re
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from pydantic import ValidationError
+
 from simulator.analyst import EvaluationAnalyst
 from simulator.api_client import RhaenaApiClient
 from simulator.llm import LLMError, QuotaExhaustedError, RateLimitError
@@ -273,7 +275,9 @@ class ConversationRunner:
         conversation_id: str | None = None
         termination_reason = TerminationReason.MAX_TURNS_REACHED
         termination_normalization_note: str | None = None
+        simulation_error: str | None = None
         quota_stopped = False
+        shopper_failed = False
 
         for turn_number in range(1, max_turns + 1):
             try:
@@ -288,7 +292,15 @@ class ConversationRunner:
                 logger.warning("LLM quota/rate limit stopped turn %d: %s", turn_number, error)
                 termination_reason = TerminationReason.QUOTA_INTERRUPTED
                 termination_normalization_note = None
+                simulation_error = f"Turn {turn_number}: {error}"
                 quota_stopped = True
+                break
+            except (LLMError, ValidationError) as error:
+                logger.warning("Shopper turn %d failed: %s", turn_number, error)
+                termination_reason = TerminationReason.SIMULATOR_ERROR
+                termination_normalization_note = None
+                simulation_error = f"Turn {turn_number}: {error}"
+                shopper_failed = True
                 break
 
             # `next_state` reflects the shopper's genuine reaction to the
@@ -398,22 +410,23 @@ class ConversationRunner:
         # Shopper owns the rating (independent of Analyst).
         # Do not pass termination_reason or pre-reply numeric self-metrics as anchors.
         shopper_rating = None
-        if transcript and not quota_stopped:
+        if transcript and not quota_stopped and not shopper_failed:
             try:
                 shopper_rating = await self._shopper.rate_experience(
                     persona=persona,
                     final_state=state,
                     transcript=transcript,
                 )
-            except (QuotaExhaustedError, RateLimitError, LLMError) as error:
+            except (QuotaExhaustedError, RateLimitError, LLMError, ValidationError) as error:
                 logger.warning("Shopper rating could not be completed: %s", error)
+                simulation_error = simulation_error or f"Rating: {error}"
                 if isinstance(error, (QuotaExhaustedError, RateLimitError)):
                     quota_stopped = True
 
         # Analyst runs separately and never modifies shopper_rating.
         analyst_diagnosis = None
         analyst_error = None
-        if transcript and not quota_stopped:
+        if transcript and not quota_stopped and not shopper_failed:
             try:
                 analyst_diagnosis = await self._analyst.analyze(
                     persona=persona,
@@ -453,6 +466,7 @@ class ConversationRunner:
             shopper_rating=shopper_rating,
             analyst_diagnosis=analyst_diagnosis,
             analyst_error=analyst_error,
+            simulation_error=simulation_error,
         )
 
 

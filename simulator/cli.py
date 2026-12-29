@@ -127,6 +127,8 @@ async def _cmd_run(args: argparse.Namespace) -> int:
                     f"  Saved {json_path.name} | rating={rating_text} | "
                     f"turns={result.total_turns} | end={result.termination_reason.value}"
                 )
+                if result.simulation_error:
+                    print(f"  Error: {result.simulation_error}")
                 print(f"  Summary: {md_path}")
                 if result.termination_reason is TerminationReason.QUOTA_INTERRUPTED:
                     print("Stopped early due to Gemini rate limit or quota exhaustion.")

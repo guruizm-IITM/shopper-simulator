@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from simulator.llm import LLMProvider
+from simulator.llm import LLMError, LLMProvider
 from simulator.personas import Persona
 from simulator.state import (
     BudgetUpdate,
@@ -19,7 +20,13 @@ from simulator.state import (
     TurnRecord,
 )
 
+logger = logging.getLogger(__name__)
+
 _MAX_RHAENA_MESSAGE_CHARS = 480
+
+
+class ShopperOutputValidationError(LLMError):
+    """Raised when the shopper model fails schema validation after corrective retry."""
 
 
 class ShopperTurnDecision(BaseModel):
@@ -67,15 +74,19 @@ Key realism guidelines:
 
 Explicit state update rules (never wipe state accidentally):
 - "budget_update": omit it or set {"operation": "unchanged"} to KEEP your
-  existing budget. Use {"operation": "set", "amount_inr": 2000} to change it.
-  Use {"operation": "clear"} ONLY if you genuinely want to drop your budget cap.
+  existing budget (do NOT include "amount_inr" or set it to null when operation
+  is "unchanged" or "clear"). Use {"operation": "set", "amount_inr": 2000} to
+  change it. Use {"operation": "clear"} ONLY if you genuinely want to drop your
+  budget cap.
 - "preferences_update": omit it or set {"operation": "unchanged"} to KEEP your
-  existing preferences. Use {"operation": "replace", "values": [...]} to
-  replace them with your full updated list. Use {"operation": "clear"} ONLY if
-  you genuinely want to clear all preferences.
+  existing preferences (do NOT include "values" or keep it empty [] when
+  operation is "unchanged" or "clear"). Use {"operation": "replace", "values": [...]}
+  with at least one non-empty value to replace them. Use {"operation": "clear"}
+  ONLY if you genuinely want to clear all preferences.
 - "objective_update": omit it or set {"operation": "unchanged"} to KEEP your
-  existing shopping objective. Use {"operation": "replace", "value": "..."} to
-  update it.
+  existing shopping objective (do NOT include "value" or set it to null when
+  operation is "unchanged"). Use {"operation": "replace", "value": "..."} with a
+  non-empty string to update it.
 - "newly_rejected_products": include only newly rejected product titles (empty
   list if none).
 - "notes": optional; omit it or leave null to keep your previous notes.
@@ -195,15 +206,26 @@ def apply_state_updates(
     )
 
 
+def _format_pydantic_error(error: ValidationError) -> str:
+    parts: list[str] = []
+    for item in error.errors():
+        loc = ".".join(str(piece) for piece in item.get("loc", ())) or "<root>"
+        msg = item.get("msg", "validation error")
+        parts.append(f"{loc}: {msg}")
+    return "; ".join(parts) if parts else str(error)
+
+
 class ShopperAgent:
     def __init__(
         self,
         *,
         provider: LLMProvider,
         temperature: float = 0.85,
+        max_validation_retries: int = 1,
     ) -> None:
         self._provider = provider
         self._temperature = temperature
+        self._max_validation_retries = max(0, max_validation_retries)
 
     async def next_turn(
         self,
@@ -214,34 +236,72 @@ class ShopperAgent:
         turn_number: int,
         max_turns: int,
     ) -> tuple[ShopperTurnDecision, ShopperState]:
-        prompt = json.dumps(
-            {
-                "persona": persona.model_dump(mode="json"),
-                "current_state": state.model_dump(mode="json"),
-                "turn_number": turn_number,
-                "max_turns": max_turns,
-                "conversation_so_far": _format_transcript(transcript),
-                "instruction": (
-                    "Generate your opening customer message."
-                    if not transcript
-                    else (
-                        "React to Rhaena's latest message/cards (or error), update "
-                        "your internal shopper state using explicit unchanged/set/"
-                        "replace/clear operations, and decide whether to continue "
-                        "or end."
+        base_payload: dict[str, object] = {
+            "persona": persona.model_dump(mode="json"),
+            "current_state": state.model_dump(mode="json"),
+            "turn_number": turn_number,
+            "max_turns": max_turns,
+            "conversation_so_far": _format_transcript(transcript),
+            "instruction": (
+                "Generate your opening customer message."
+                if not transcript
+                else (
+                    "React to Rhaena's latest message/cards (or error), update "
+                    "your internal shopper state using explicit unchanged/set/"
+                    "replace/clear operations, and decide whether to continue "
+                    "or end."
+                )
+            ),
+        }
+        schema = ShopperTurnDecision.model_json_schema()
+        payload = base_payload
+        decision: ShopperTurnDecision | None = None
+        last_detail = ""
+
+        for attempt in range(self._max_validation_retries + 1):
+            response = await self._provider.generate_json(
+                system_instruction=_TURN_SYSTEM_INSTRUCTION,
+                prompt=json.dumps(payload, ensure_ascii=False),
+                json_schema=schema,
+                temperature=self._temperature,
+                max_output_tokens=900,
+            )
+            try:
+                decision = ShopperTurnDecision.model_validate(response.data)
+                break
+            except ValidationError as error:
+                last_detail = _format_pydantic_error(error)
+                if attempt < self._max_validation_retries:
+                    logger.warning(
+                        "Shopper turn %d output failed schema validation (%s); "
+                        "retrying with corrective feedback (%d/%d).",
+                        turn_number,
+                        last_detail,
+                        attempt + 1,
+                        self._max_validation_retries,
                     )
-                ),
-            },
-            ensure_ascii=False,
-        )
-        response = await self._provider.generate_json(
-            system_instruction=_TURN_SYSTEM_INSTRUCTION,
-            prompt=prompt,
-            json_schema=ShopperTurnDecision.model_json_schema(),
-            temperature=self._temperature,
-            max_output_tokens=900,
-        )
-        decision = ShopperTurnDecision.model_validate(response.data)
+                    payload = {
+                        **base_payload,
+                        "validation_correction": {
+                            "error": last_detail,
+                            "instruction": (
+                                "Your previous JSON response violated the schema. "
+                                "Return a corrected JSON object. Remember: omit "
+                                "amount_inr (or set null) when budget_update.operation "
+                                "is 'unchanged' or 'clear'; keep preferences_update.values "
+                                "empty when operation is 'unchanged' or 'clear' and "
+                                "non-empty when 'replace'; omit objective_update.value "
+                                "(or set null) when operation is 'unchanged'."
+                            ),
+                        },
+                    }
+                    continue
+                raise ShopperOutputValidationError(
+                    f"Shopper turn decision failed validation after "
+                    f"{attempt + 1} attempt(s): {last_detail}"
+                ) from None
+
+        assert decision is not None
 
         # Enforce chat-widget-safe length while preserving natural text.
         if len(decision.message) > _MAX_RHAENA_MESSAGE_CHARS:

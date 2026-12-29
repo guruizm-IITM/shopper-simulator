@@ -8,6 +8,8 @@ import logging
 import random
 import re
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from time import monotonic
 from typing import Any, Protocol
 
@@ -16,6 +18,9 @@ from google.genai import errors as genai_errors
 from google.genai import types
 
 logger = logging.getLogger(__name__)
+
+_MAX_RETRY_DELAY_SECONDS = 60.0
+_MAX_INVALID_JSON_RETRIES = 1
 
 _CODE_FENCE_RE = re.compile(
     r"^\s*```(?:json)?\s*(.*?)\s*```\s*$",
@@ -94,9 +99,14 @@ class GeminiProvider:
         self._pace_lock = asyncio.Lock()
         self._last_call_at = 0.0
 
+        # Explicitly disable SDK-level retries (attempts=1) so GeminiProvider owns
+        # a single predictable, bounded retry policy with no duplicated retries.
         self._client = genai.Client(
             api_key=api_key.strip(),
-            http_options=types.HttpOptions(timeout=int(timeout_seconds * 1000)),
+            http_options=types.HttpOptions(
+                timeout=int(timeout_seconds * 1000),
+                retry_options=types.HttpRetryOptions(attempts=1),
+            ),
         )
         self._async_client = self._client.aio
 
@@ -166,24 +176,27 @@ class GeminiProvider:
                         f"Gemini daily/account quota exhausted (status={status_code})."
                     ) from None
                 if _is_retryable_status(status_code) and attempt < self._max_retries:
-                    delay = _retry_delay(attempt, status_code)
+                    retry_after = _parse_retry_after(error)
+                    delay = _retry_delay(attempt, status_code, retry_after=retry_after)
                     logger.warning(
                         "Gemini transient error (status=%s); retrying in %.1fs "
-                        "(attempt %d/%d).",
+                        "(attempt %d/%d)%s.",
                         status_code,
                         delay,
                         attempt + 1,
                         self._max_retries,
+                        " [Retry-After]" if retry_after is not None else "",
                     )
                     await asyncio.sleep(delay)
                     last_error = error
                     continue
                 if status_code == 429:
                     raise RateLimitError(
-                        "Gemini rate limit exceeded after retries."
+                        f"Gemini rate limit exceeded after {attempt + 1} attempt(s)."
                     ) from None
                 raise LLMError(
-                    f"Gemini request failed (status={status_code}): {message}"
+                    f"Gemini request failed (status={status_code}, "
+                    f"attempts={attempt + 1}): {message}"
                 ) from None
             except TimeoutError:
                 if attempt < self._max_retries:
@@ -197,20 +210,25 @@ class GeminiProvider:
                     await asyncio.sleep(delay)
                     last_error = TimeoutError()
                     continue
-                raise LLMError("Gemini request timed out after retries.") from None
+                raise LLMError(
+                    f"Gemini request timed out after {attempt + 1} attempt(s)."
+                ) from None
             except ValueError as error:
-                # JSON parse failure on model output: retry once or raise cleanly.
-                if attempt < self._max_retries:
+                # JSON parse failure on model output: bounded single retry.
+                max_json_retries = min(self._max_retries, _MAX_INVALID_JSON_RETRIES)
+                if attempt < max_json_retries:
                     delay = 1.0
                     logger.warning(
                         "Gemini returned invalid JSON; retrying (attempt %d/%d).",
                         attempt + 1,
-                        self._max_retries,
+                        max_json_retries,
                     )
                     await asyncio.sleep(delay)
                     last_error = error
                     continue
-                raise LLMError(f"Gemini returned invalid JSON: {error}") from None
+                raise LLMError(
+                    f"Gemini returned invalid JSON after {attempt + 1} attempt(s): {error}"
+                ) from None
 
         raise LLMError(
             f"Gemini call failed after retries ({type(last_error).__name__})."
@@ -236,7 +254,43 @@ def parse_json_object(text: str) -> dict[str, Any]:
 
 
 def _is_retryable_status(status_code: int | None) -> bool:
-    return status_code in {429, 500, 502, 503, 504}
+    return status_code in {408, 429, 500, 502, 503, 504}
+
+
+def _parse_retry_after(error: Any) -> float | None:
+    """Extract Retry-After delay in seconds from an APIError response, if present."""
+    response = getattr(error, "response", None)
+    headers = getattr(response, "headers", None)
+    if headers is None:
+        return None
+    raw: str | None = None
+    if hasattr(headers, "get"):
+        raw = headers.get("retry-after")
+        if raw is None:
+            raw = headers.get("Retry-After")
+        if raw is None and hasattr(headers, "items"):
+            for key, value in headers.items():
+                if str(key).casefold() == "retry-after":
+                    raw = value
+                    break
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    if not text:
+        return None
+    try:
+        seconds = float(text)
+        return max(0.0, min(seconds, _MAX_RETRY_DELAY_SECONDS))
+    except ValueError:
+        pass
+    try:
+        target = parsedate_to_datetime(text)
+    except (TypeError, ValueError):
+        return None
+    if target.tzinfo is None:
+        target = target.replace(tzinfo=UTC)
+    delta = (target - datetime.now(UTC)).total_seconds()
+    return max(0.0, min(delta, _MAX_RETRY_DELAY_SECONDS))
 
 
 def _is_daily_quota_error(status_code: int | None, message: str) -> bool:
@@ -251,9 +305,17 @@ def _is_daily_quota_error(status_code: int | None, message: str) -> bool:
     )
 
 
-def _retry_delay(attempt: int, status_code: int | None) -> float:
-    base = 12.0 if status_code == 429 else 2.5
-    return min(base * (2**attempt) + random.uniform(0.0, 2.0), 60.0)
+def _retry_delay(
+    attempt: int,
+    status_code: int | None,
+    *,
+    retry_after: float | None = None,
+) -> float:
+    if retry_after is not None:
+        return max(0.0, min(retry_after, _MAX_RETRY_DELAY_SECONDS))
+    base = 12.0 if status_code == 429 else 2.0
+    jitter = random.uniform(0.0, 1.0)
+    return min(base * (2**attempt) + jitter, _MAX_RETRY_DELAY_SECONDS)
 
 
 def _sanitize_error_message(message: str) -> str:

@@ -105,6 +105,8 @@ def format_run_markdown(result: SimulationResult) -> str:
         lines.append(
             f"- **Termination note:** {result.termination_normalization_note}"
         )
+    if result.simulation_error:
+        lines.append(f"- **Simulation error:** `{result.simulation_error}`")
     lines.extend(
         [
             "",
@@ -386,6 +388,14 @@ def format_batch_markdown(results: list[SimulationResult]) -> str:
         lines.extend(["", "## Normalised Terminations", ""])
         for r in normalized:
             lines.append(f"- `{r.run_id}`: {r.termination_normalization_note}")
+
+    sim_errors = [r for r in results if r.simulation_error]
+    if sim_errors:
+        lines.extend(["", "## Simulation Errors", ""])
+        for r in sim_errors:
+            lines.append(
+                f"- `{r.run_id}` (`{r.termination_reason.value}`): `{r.simulation_error}`"
+            )
 
     lines.append("")
     return "\n".join(lines)

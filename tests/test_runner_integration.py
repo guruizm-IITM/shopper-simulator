@@ -1101,3 +1101,113 @@ def test_runner_terminal_action_with_expects_reply_false(
     result = asyncio.run(run())
     assert result.total_turns == expected_turns
     assert result.termination_reason is expected_end
+
+
+def test_runner_records_malformed_shopper_output_and_batch_continues_to_next_persona(
+    tmp_path: Path,
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "conversation_id": "conv-ok",
+                "response": "Happy to help!",
+                "product_cards": [],
+            },
+        )
+
+    invalid_decision = {
+        "internal_thought": "Keep browsing.",
+        "action": "continue",
+        "message": "Show me more.",
+        "budget_update": {"operation": "unchanged", "amount_inr": 3500},
+        "trust": 0.7,
+        "patience": 0.8,
+        "frustration": 0.0,
+        "satisfaction": 0.6,
+    }
+    shopper_llm = SequenceLLM(
+        [
+            # Persona 1 fails both initial attempt and corrective retry.
+            invalid_decision,
+            invalid_decision,
+            # Persona 2 runs normally afterwards.
+            {
+                "internal_thought": "Say thanks and close.",
+                "action": "end_natural",
+                "termination_reason": "natural_end",
+                "expects_reply": False,
+                "message": "Thanks, bye.",
+                "trust": 0.8,
+                "patience": 0.8,
+                "frustration": 0.0,
+                "satisfaction": 0.8,
+            },
+            {
+                "rating": 8.0,
+                "explanation": "Pleasant brief chat.",
+                "would_continue_shopping": True,
+                "would_recommend_rhaena": True,
+                "main_reason": "Helpful tone.",
+            },
+        ]
+    )
+    analyst_llm = SequenceLLM(
+        [
+            {
+                "overall_summary": "Brief polite chat.",
+                "findings": [],
+                "positive_highlights": ["Warm tone."],
+                "personality_and_warmth_notes": "Warm.",
+            }
+        ]
+    )
+
+    persona_1 = make_persona()
+    persona_2 = persona_1.model_copy(
+        update={"id": "second_persona", "name": "Second Persona"}
+    )
+
+    async def run_batch() -> list[Any]:
+        client = RhaenaApiClient(
+            base_url="http://127.0.0.1:8001",
+            transport=httpx.MockTransport(handler),
+        )
+        runner = ConversationRunner(
+            shopper=ShopperAgent(provider=shopper_llm),
+            analyst=EvaluationAnalyst(provider=analyst_llm),
+            api_client=client,
+            rhaena_base_url="http://127.0.0.1:8001",
+            simulator_model="mock-model",
+            max_turns=3,
+            is_mock=True,
+        )
+        try:
+            return [
+                await runner.run_conversation(persona=persona_1),
+                await runner.run_conversation(persona=persona_2),
+            ]
+        finally:
+            await client.aclose()
+
+    results = asyncio.run(run_batch())
+    failed, succeeded = results
+
+    assert failed.termination_reason is TerminationReason.SIMULATOR_ERROR
+    assert failed.shopper_rating is None
+    assert failed.analyst_diagnosis is None
+    assert failed.simulation_error is not None
+    assert "budget_update" in failed.simulation_error
+    assert "**Simulation error:**" in format_run_markdown(failed)
+
+    # Subsequent persona completed normally and batch summary reports 2 attempted, 1 rated, 1 unrated.
+    assert succeeded.termination_reason is TerminationReason.NATURAL_END
+    assert succeeded.shopper_rating is not None
+    assert succeeded.shopper_rating.rating == 8.0
+    assert succeeded.simulation_error is None
+
+    summary_path = save_batch_summary(results, tmp_path)
+    summary_md = summary_path.read_text(encoding="utf-8")
+    assert "**Total attempted:** 2" in summary_md
+    assert "**Total rated:** 1" in summary_md
+    assert "**Total unrated:** 1" in summary_md

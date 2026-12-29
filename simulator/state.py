@@ -20,6 +20,7 @@ class TerminationReason(str, Enum):
     NATURAL_END = "natural_end"
     MAX_TURNS_REACHED = "max_turns_reached"
     QUOTA_INTERRUPTED = "quota_interrupted"
+    SIMULATOR_ERROR = "simulator_error"
 
 
 class ProductCardRecord(BaseModel):
@@ -225,6 +226,7 @@ class SimulationResult(BaseModel):
     shopper_rating: ShopperRating | None = None
     analyst_diagnosis: AnalystDiagnosis | None = None
     analyst_error: str | None = None
+    simulation_error: str | None = None
 
     @property
     def run_mode(self) -> Literal["mock", "live", "unknown"]:

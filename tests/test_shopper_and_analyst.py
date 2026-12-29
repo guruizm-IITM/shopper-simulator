@@ -13,7 +13,12 @@ from simulator.llm import (
     parse_json_object,
 )
 from simulator.personas import Persona
-from simulator.shopper import ShopperAgent, ShopperTurnDecision, apply_state_updates
+from simulator.shopper import (
+    ShopperAgent,
+    ShopperOutputValidationError,
+    ShopperTurnDecision,
+    apply_state_updates,
+)
 from simulator.state import (
     BudgetUpdate,
     ObjectiveUpdate,
@@ -176,6 +181,84 @@ def test_explicit_state_updates_preserve_omitted_and_allow_clearing() -> None:
     assert cleared.budget_inr is None
     assert cleared.preferences == []
     assert cleared.shopping_objective == "Find an AD/CZ set under 2000."
+
+
+def test_shopper_agent_corrective_retry_succeeds_after_invalid_unchanged_budget() -> None:
+    provider = FakeLLMProvider(
+        [
+            {
+                "internal_thought": "Keep browsing.",
+                "action": "continue",
+                "message": "Show me more options.",
+                # Exact pilot crash: amount_inr supplied with operation='unchanged'.
+                "budget_update": {"operation": "unchanged", "amount_inr": 3500},
+                "trust": 0.7,
+                "patience": 0.8,
+                "frustration": 0.0,
+                "satisfaction": 0.6,
+            },
+            {
+                "internal_thought": "Keep browsing.",
+                "action": "continue",
+                "message": "Show me more options.",
+                "budget_update": {"operation": "unchanged"},
+                "trust": 0.7,
+                "patience": 0.8,
+                "frustration": 0.0,
+                "satisfaction": 0.6,
+            },
+        ]
+    )
+    agent = ShopperAgent(provider=provider)
+    persona = make_persona()
+    state = ShopperState(shopping_objective=persona.shopping_objective, budget_inr=3500)
+
+    decision, next_state = asyncio.run(
+        agent.next_turn(
+            persona=persona,
+            state=state,
+            transcript=[],
+            turn_number=1,
+            max_turns=6,
+        )
+    )
+    assert len(provider.calls) == 2
+    correction_prompt = json.loads(provider.calls[1]["prompt"])
+    assert "validation_correction" in correction_prompt
+    assert "budget_update" in correction_prompt["validation_correction"]["error"]
+    assert decision.budget_update is not None
+    assert decision.budget_update.operation == "unchanged"
+    assert decision.budget_update.amount_inr is None
+    assert next_state.budget_inr == 3500
+
+
+def test_shopper_agent_raises_validation_error_after_bounded_retry_fails() -> None:
+    invalid_payload = {
+        "internal_thought": "Keep browsing.",
+        "action": "continue",
+        "message": "Show me more options.",
+        "budget_update": {"operation": "unchanged", "amount_inr": 3500},
+        "trust": 0.7,
+        "patience": 0.8,
+        "frustration": 0.0,
+        "satisfaction": 0.6,
+    }
+    provider = FakeLLMProvider([invalid_payload, invalid_payload])
+    agent = ShopperAgent(provider=provider)
+    persona = make_persona()
+    state = ShopperState(shopping_objective=persona.shopping_objective, budget_inr=3500)
+
+    with pytest.raises(ShopperOutputValidationError, match=r"after 2 attempt\(s\)"):
+        asyncio.run(
+            agent.next_turn(
+                persona=persona,
+                state=state,
+                transcript=[],
+                turn_number=1,
+                max_turns=6,
+            )
+        )
+    assert len(provider.calls) == 2
 
 
 def test_state_update_validators_reject_ambiguous_operations() -> None:
