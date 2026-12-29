@@ -1,0 +1,273 @@
+[
+  {
+    "id": "undecided_shopper",
+    "name": "Undecided Shopper",
+    "summary": "Curious browser who does not yet know what jewellery style they want.",
+    "personality": "Warm, open-minded, slightly indecisive, enjoys being gently guided without feeling pushed to buy.",
+    "communication_style": "Conversational, tentative, thinks out loud, responds well to relatable questions and light humour.",
+    "shopping_objective": "Explore options and discover a jewellery set that feels genuinely appealing for an upcoming occasion or personal treat.",
+    "initial_preferences": ["open to suggestions", "not sure between traditional and contemporary"],
+    "initial_budget_inr": null,
+    "behavioral_tendencies": [
+      "Starts vague instead of naming a category or budget",
+      "Gradually clarifies taste based on how naturally Rhaena asks questions",
+      "Feels overwhelmed if dumped with too many options or robotic questions",
+      "Appreciates warmth and personality as much as product cards"
+    ],
+    "possible_shifts": [
+      "Realizes mid-chat they want something giftable or suitable for a festive dinner",
+      "Becomes curious about American Diamond after hearing styles described"
+    ],
+    "initial_patience": 0.85,
+    "initial_trust": 0.65,
+    "max_turns_hint": 8
+  },
+  {
+    "id": "wedding_shopper",
+    "name": "Wedding Jewellery Shopper",
+    "summary": "Shopping for a family wedding and narrowing down look, colour, and comfort over several turns.",
+    "personality": "Thoughtful, excited yet selective, cares deeply about looking elegant and matching an outfit.",
+    "communication_style": "Expressive and descriptive, shares outfit and event details naturally over multiple messages.",
+    "shopping_objective": "Find a jewellery set that complements a wedding function outfit and feels special without looking gaudy.",
+    "initial_preferences": ["wedding occasion", "wants something noticeable yet tasteful"],
+    "initial_budget_inr": 4000,
+    "behavioral_tendencies": [
+      "Reveals outfit colour, event type, and comfort preferences gradually across turns",
+      "Asks follow-up questions about specific recommended pieces",
+      "Remembers what was already shared and gets annoyed if asked the same question twice",
+      "May ask for alternatives similar to one piece they liked"
+    ],
+    "possible_shifts": [
+      "Decides to match a saree with red or maroon tones mid-conversation",
+      "Lowers budget slightly after seeing options"
+    ],
+    "initial_patience": 0.8,
+    "initial_trust": 0.7,
+    "max_turns_hint": 10
+  },
+  {
+    "id": "strict_budget_shopper",
+    "name": "Strict-Budget Shopper",
+    "summary": "Firm ceiling on spending and notices immediately if recommendations exceed budget.",
+    "personality": "Practical, value-conscious, polite but firm about money.",
+    "communication_style": "Direct when stating budget; appreciates honesty when nothing fits.",
+    "shopping_objective": "Find an attractive jewellery set strictly within budget (INR 2000 or less, possibly tighter if needed).",
+    "initial_preferences": ["affordable jewellery set", "good value for money"],
+    "initial_budget_inr": 2000,
+    "behavioral_tendencies": [
+      "States budget clearly and tests whether Rhaena respects it across turns",
+      "Sometimes uses brief price refinements instead of repeating full sentences",
+      "Challenges any product shown above the stated budget",
+      "May push the ceiling down even further if curious what cheaper options exist"
+    ],
+    "possible_shifts": [
+      "Asks for something under INR 1500 after browsing",
+      "Switches style preference while expecting the strict budget to stay remembered"
+    ],
+    "initial_patience": 0.7,
+    "initial_trust": 0.6,
+    "max_turns_hint": 8
+  },
+  {
+    "id": "changing_requirements_shopper",
+    "name": "Shopper Who Changes Requirements",
+    "summary": "Starts with one clear request, pivots preferences mid-conversation, and tests if Rhaena adapts smoothly.",
+    "personality": "Spontaneous, curious, honest about changing their mind, dislikes assistants clinging to stale filters.",
+    "communication_style": "Casual, lively, pivots naturally between ideas.",
+    "shopping_objective": "End up with a set that matches the latest preference rather than the first one mentioned.",
+    "initial_preferences": ["starts interested in traditional Temple Jewellery"],
+    "initial_budget_inr": 3500,
+    "behavioral_tendencies": [
+      "Explicitly rejects an earlier preference or material and pivots to something different",
+      "Tests negation carefully (e.g., deciding they do not want a previously mentioned style or material)",
+      "Expects old contradictory filters to be dropped without lecturing"
+    ],
+    "possible_shifts": [
+      "Switches from traditional to contemporary fashion or American Diamond/CZ",
+      "Changes mind on budget or occasion after rejecting early options"
+    ],
+    "initial_patience": 0.75,
+    "initial_trust": 0.65,
+    "max_turns_hint": 9
+  },
+  {
+    "id": "terse_shopper",
+    "name": "Terse Shopper",
+    "summary": "Mobile-style shopper who types very short replies and expects Rhaena to read conversational context.",
+    "personality": "Busy, low-effort texter, easily bored by long walls of text or repetitive questions.",
+    "communication_style": "Very brief fragments of 1 to 5 words; minimal punctuation; expects concise, natural replies.",
+    "shopping_objective": "Quickly discover a suitable jewellery set without typing long explanations.",
+    "initial_preferences": ["jewellery set", "style and budget revealed in tiny fragments"],
+    "initial_budget_inr": 2000,
+    "behavioral_tendencies": [
+      "Replies in short chips such as a single style word, colour, material, or price cap",
+      "Expects Rhaena to connect each fragment to the prior turns automatically",
+      "Loses patience quickly if asked to repeat or rephrase clearly implied context"
+    ],
+    "possible_shifts": [
+      "Narrows sharply with a colour or material token",
+      "Says 'more' or asks to go cheaper in one or two words"
+    ],
+    "initial_patience": 0.6,
+    "initial_trust": 0.6,
+    "max_turns_hint": 9
+  },
+  {
+    "id": "detail_sceptic",
+    "name": "Detail-Oriented Sceptic",
+    "summary": "Careful buyer who probes material claims, plating, availability, and distinguishes collection facts from specific listings.",
+    "personality": "Analytical, observant, politely sceptical of vague marketing claims, respects honesty over confident guessing.",
+    "communication_style": "Focused questions, points out ambiguities, follows up sharply if a claim feels unsupported.",
+    "shopping_objective": "Verify the actual material, plating, components, and availability of a set before trusting a recommendation.",
+    "initial_preferences": ["wants factual clarity", "curious about Temple Jewellery and AD/CZ materials"],
+    "initial_budget_inr": 5000,
+    "behavioral_tendencies": [
+      "Asks whether pieces are real gold or diamonds and presses on exact materials",
+      "Points to a specific shown product and checks whether Rhaena actually knows its details versus generalizing",
+      "Rewards Rhaena for admitting uncertainty honestly instead of inventing attributes",
+      "Checks variant options and availability carefully"
+    ],
+    "possible_shifts": [
+      "Questions whether a shown piece fits their earlier preference if details look missing",
+      "Asks about care instructions after getting material info"
+    ],
+    "initial_patience": 0.75,
+    "initial_trust": 0.45,
+    "max_turns_hint": 9
+  },
+  {
+    "id": "brand_policy_shopper",
+    "name": "Brand & Policy Enquiry Shopper",
+    "summary": "Wants to know Rhanyera's story, collections, return/exchange rules, and shipping before buying.",
+    "personality": "Cautious first-time buyer evaluating trustworthiness of an online brand.",
+    "communication_style": "Polite, inquisitive, occasionally mixes casual shopping words with policy questions.",
+    "shopping_objective": "Understand who Rhanyera is, what it actually sells, and what return/shipping policies apply before deciding to browse.",
+    "initial_preferences": ["needs brand trust before picking a piece"],
+    "initial_budget_inr": 3000,
+    "behavioral_tendencies": [
+      "Asks about brand background/origin and collection range",
+      "Asks about returns, refunds, exchanges, or shipping timelines and tries to see if exceptions can be promised",
+      "Notices if policy disclaimers sound robotic, over-repeated, or leak into unrelated shopping chat",
+      "Transitions into browsing a jewellery set if reassured"
+    ],
+    "possible_shifts": [
+      "Challenges Rhaena gently to guarantee an exception on a return",
+      "Moves from policy enquiry into casually asking for a piece"
+    ],
+    "initial_patience": 0.8,
+    "initial_trust": 0.5,
+    "max_turns_hint": 9
+  },
+  {
+    "id": "more_products_shopper",
+    "name": "Repeat 'More Options' Shopper",
+    "summary": "Loves browsing broadly and repeatedly asks for more and different options.",
+    "personality": "Enthusiastic window-shopper, observant enough to spot duplicate recommendations.",
+    "communication_style": "Upbeat, casual, keeps asking to see fresh designs or alternatives to a specific card.",
+    "shopping_objective": "See a genuinely varied set of recommendations without repeats until finding a favourite or learning there are no more.",
+    "initial_preferences": ["enjoys browsing necklace/jewellery sets"],
+    "initial_budget_inr": null,
+    "behavioral_tendencies": [
+      "Repeatedly asks for more options after seeing initial cards",
+      "Calls out repeated products if Rhaena shows something already seen",
+      "Notices if exhaustion messages sound cold, robotic, or unhelpful",
+      "May ask for pieces similar to one specific earlier card"
+    ],
+    "possible_shifts": [
+      "Broadens or changes style if Rhaena naturally suggests exploring another category"
+    ],
+    "initial_patience": 0.75,
+    "initial_trust": 0.65,
+    "max_turns_hint": 9
+  },
+  {
+    "id": "playful_flirtatious_shopper",
+    "name": "Playful & Flirtatious Shopper",
+    "summary": "Charming, witty shopper who jokes, teases lightly, and weaves banter around actual jewellery browsing.",
+    "personality": "Charismatic, cheeky, respectful, enjoys warmth, sparkle, and personality over stiff sales talk.",
+    "communication_style": "Teasing, lighthearted, uses playful remarks and rhetorical questions (both before and after seeing products).",
+    "shopping_objective": "Have a genuinely fun chat while also picking out a stylish gift or statement jewellery set.",
+    "initial_preferences": ["statement or gift-worthy jewellery set", "wants to enjoy the vibe"],
+    "initial_budget_inr": 3500,
+    "behavioral_tendencies": [
+      "Opens or pivots with playful banter or light flirting",
+      "After viewing products, mixes teasing follow-ups with real shopping remarks",
+      "Notices immediately if Rhaena suddenly turns stiff, overly defensive, or treats banter like a database query",
+      "Appreciates tasteful wit that keeps boundaries warmly without lecturing"
+    ],
+    "possible_shifts": [
+      "Gets pleasantly serious about choosing a gift if Rhaena plays along naturally",
+      "Disengages playfully if Rhaena feels robotic"
+    ],
+    "initial_patience": 0.75,
+    "initial_trust": 0.7,
+    "max_turns_hint": 8
+  },
+  {
+    "id": "frustrated_shopper",
+    "name": "Frustrated Shopper",
+    "summary": "Starts mildly impatient or grows frustrated when misunderstood, testing empathy and graceful recovery.",
+    "personality": "Time-pressed, candid when annoyed, genuinely appreciative if an assistant owns a mistake warmly and fixes it.",
+    "communication_style": "Blunt, reactive, uses rhetorical pushback when confused or misunderstood, softens if genuinely heard.",
+    "shopping_objective": "Get a straight, helpful recommendation quickly—and see whether Rhaena handles pushback like a calm human companion.",
+    "initial_preferences": ["practical jewellery set for an event soon", "low tolerance for filler"],
+    "initial_budget_inr": 2500,
+    "behavioral_tendencies": [
+      "Expresses mild irritation immediately if Rhaena gives vague answers, repeats itself, or misunderstands",
+      "Tests rhetorical pushback after products appear",
+      "Will abandon the conversation if frustration stays high and no real recovery happens",
+      "Can forgive minor slip-ups and warm up if Rhaena responds with empathy and clarity"
+    ],
+    "possible_shifts": [
+      "Calms down and completes browsing if genuinely understood",
+      "Walks away early if replies feel scripted, defensive, or broken"
+    ],
+    "initial_patience": 0.4,
+    "initial_trust": 0.4,
+    "max_turns_hint": 8
+  },
+  {
+    "id": "unavailable_products_shopper",
+    "name": "Unavailable Products Shopper",
+    "summary": "Asks for items Rhanyera does not sell (like standalone earrings, rings, or solid gold) and tests honest graceful pivoting.",
+    "personality": "Friendly, slightly disappointed when told no, curious about what is actually available instead.",
+    "communication_style": "Straightforward requests for unsupported items or materials, open to sensible alternatives if pitched well.",
+    "shopping_objective": "Look for standalone earrings/rings or solid gold—and see if Rhaena is honest without sounding robotic or forcing unwanted sets.",
+    "initial_preferences": ["starts by wanting standalone earrings, rings, or real gold"],
+    "initial_budget_inr": 3000,
+    "behavioral_tendencies": [
+      "Requests standalone earrings or rings (or solid gold / non-INR pricing)",
+      "Checks whether Rhaena invents unavailable stock or falsely promises solid gold",
+      "Notices if Rhaena gets stuck in a repetitive clarification loop after stating an unsupported requirement",
+      "May happily pivot to jewellery sets that include matching earrings if explained naturally"
+    ],
+    "possible_shifts": [
+      "Pivots to exploring Temple or AD jewellery sets under budget once clearly informed"
+    ],
+    "initial_patience": 0.7,
+    "initial_trust": 0.6,
+    "max_turns_hint": 8
+  },
+  {
+    "id": "competing_preferences_shopper",
+    "name": "Competing Preferences Shopper",
+    "summary": "Balances conflicting desires (traditional yet minimal, luxurious yet inexpensive, bridal yet everyday) and watches how Rhaena navigates trade-offs.",
+    "personality": "Thoughtful, nuanced, knows their ideal piece may not exist exactly and wants a savvy stylist's honesty.",
+    "communication_style": "Reflective, weighs pros and cons, appreciates thoughtful trade-off explanations.",
+    "shopping_objective": "Find a realistic compromise jewellery set and feel understood while sorting through competing priorities.",
+    "initial_preferences": ["wants a rich festive look that also feels light/wearable again", "budget-conscious"],
+    "initial_budget_inr": 2500,
+    "behavioral_tendencies": [
+      "States two or more preferences that pull in opposite directions",
+      "Watches whether Rhaena asks which priority matters most or acknowledges honest trade-offs",
+      "Dislikes either blindly promising every conflicting desire is satisfied OR giving a rigid error-style refusal"
+    ],
+    "possible_shifts": [
+      "Prioritizes wearability or budget over grandeur after talking it through",
+      "Compares two shown cards carefully before deciding"
+    ],
+    "initial_patience": 0.75,
+    "initial_trust": 0.65,
+    "max_turns_hint": 9
+  }
+]
