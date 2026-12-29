@@ -273,7 +273,7 @@ class _DemoShopperLLM:
         temperature: float = 0.7,
         max_output_tokens: int = 1024,
     ) -> LLMJsonResponse:
-        if "honest, gut-level" in system_instruction.lower():
+        if "subjective" in system_instruction.lower() and "experience rating" in system_instruction.lower():
             return LLMJsonResponse(
                 text="{}",
                 model=self.model_name,
@@ -281,9 +281,10 @@ class _DemoShopperLLM:
                     "rating": 8.4,
                     "explanation": (
                         "I loved how easily Rhaena pivoted when I changed my mind from "
-                        "Temple Jewellery to something more modern, and she remembered my "
-                        "budget without making me repeat myself. She was also upfront "
-                        "about not having the exact base metal listed for that piece."
+                        "Temple Jewellery in turn 2 to something more modern, and she "
+                        "remembered my budget without making me repeat myself. In turn 3, "
+                        "she was also upfront about not having the exact base metal listed "
+                        "for that piece."
                     ),
                     "would_continue_shopping": True,
                     "would_recommend_rhaena": True,
@@ -299,10 +300,17 @@ class _DemoShopperLLM:
                 "internal_thought": "Start with my initial Temple Jewellery curiosity.",
                 "action": "continue",
                 "termination_reason": None,
+                "expects_reply": True,
                 "message": "Hi! Show me traditional Temple Jewellery sets under ₹3,500.",
-                "updated_preferences": ["traditional Temple Jewellery"],
-                "updated_budget_inr": 3500,
-                "updated_objective": "Find a jewellery set under ₹3,500 that feels right.",
+                "preferences_update": {
+                    "operation": "replace",
+                    "values": ["traditional Temple Jewellery"],
+                },
+                "budget_update": {"operation": "set", "amount_inr": 3500},
+                "objective_update": {
+                    "operation": "replace",
+                    "value": "Find a jewellery set under ₹3,500 that feels right.",
+                },
                 "newly_rejected_products": [],
                 "trust": 0.65,
                 "patience": 0.8,
@@ -314,13 +322,20 @@ class _DemoShopperLLM:
                 "internal_thought": "Actually I want something lighter and modern instead.",
                 "action": "continue",
                 "termination_reason": None,
+                "expects_reply": True,
                 "message": (
                     "Hmm actually forget Temple—I want something sleek and contemporary, "
                     "maybe American Diamond instead. Still under ₹3,500."
                 ),
-                "updated_preferences": ["contemporary", "American Diamond/CZ"],
-                "updated_budget_inr": 3500,
-                "updated_objective": "Find a sleek contemporary AD/CZ set under ₹3,500.",
+                "preferences_update": {
+                    "operation": "replace",
+                    "values": ["contemporary", "American Diamond/CZ"],
+                },
+                "budget_update": {"operation": "unchanged"},
+                "objective_update": {
+                    "operation": "replace",
+                    "value": "Find a sleek contemporary AD/CZ set under ₹3,500.",
+                },
                 "newly_rejected_products": [
                     "Lakshmi Heritage Temple Set",
                     "Kemp Motif Temple Necklace Set",
@@ -332,22 +347,42 @@ class _DemoShopperLLM:
                 "notes": "Pivoted away from Temple Jewellery.",
             },
             {
-                "internal_thought": "That Starlight Halo set looks great! Let me double check details and wrap up.",
-                "action": "end_satisfied",
-                "termination_reason": "goal_achieved",
+                "internal_thought": "That Starlight Halo set looks great! Let me double check details before deciding.",
+                "action": "continue",
+                "termination_reason": None,
+                "expects_reply": True,
                 "message": (
                     "Oh nice, I like the Starlight Halo AD Necklace Set! Is it available "
                     "and what metal is it made of?"
                 ),
-                "updated_preferences": ["contemporary", "American Diamond/CZ"],
-                "updated_budget_inr": 3500,
-                "updated_objective": "Verify the Starlight Halo AD Necklace Set before deciding.",
+                "preferences_update": {"operation": "unchanged"},
+                "budget_update": {"operation": "unchanged"},
+                "objective_update": {
+                    "operation": "replace",
+                    "value": "Verify the Starlight Halo AD Necklace Set before deciding.",
+                },
+                "newly_rejected_products": [],
+                "trust": 0.8,
+                "patience": 0.85,
+                "frustration": 0.0,
+                "satisfaction": 0.78,
+                "notes": "Checking availability and metal.",
+            },
+            {
+                "internal_thought": "She confirmed availability and was honest about missing metal info. Good spot to end.",
+                "action": "end_satisfied",
+                "termination_reason": "goal_achieved",
+                "expects_reply": False,
+                "message": "",
+                "preferences_update": {"operation": "unchanged"},
+                "budget_update": {"operation": "unchanged"},
+                "objective_update": {"operation": "unchanged"},
                 "newly_rejected_products": [],
                 "trust": 0.82,
                 "patience": 0.85,
                 "frustration": 0.0,
                 "satisfaction": 0.84,
-                "notes": "Happy with pivot and budget retention.",
+                "notes": "Happy with pivot, budget retention, and honesty.",
             },
         ]
         return LLMJsonResponse(
@@ -425,9 +460,14 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "summarize":
-        runs = load_runs(settings.output_dir)
+        load_errors: list[str] = []
+        runs = load_runs(settings.output_dir, errors=load_errors)
+        if load_errors:
+            print(f"Skipped {len(load_errors)} unreadable run file(s):")
+            for err in load_errors:
+                print(f"  - {err}")
         if not runs:
-            print(f"No saved runs found in {settings.output_dir}.")
+            print(f"No valid saved runs found in {settings.output_dir}.")
             return 1
         summary_path = save_batch_summary(runs, settings.output_dir)
         print(summary_path.read_text(encoding="utf-8"))

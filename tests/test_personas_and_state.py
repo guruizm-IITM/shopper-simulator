@@ -30,6 +30,24 @@ def test_default_personas_include_all_twelve_unique_profiles() -> None:
     assert {p.id for p in personas} == expected_ids
 
 
+def test_default_personas_use_customer_oriented_language() -> None:
+    raw_text = PERSONAS_PATH.read_text(encoding="utf-8").lower()
+    forbidden_phrases = [
+        "tests whether rhaena",
+        "tests if rhaena",
+        "checks whether rhaena",
+        "watches how rhaena",
+        "watches whether rhaena",
+        "notices immediately if rhaena",
+        "testing empathy",
+        "tests negation",
+        "tests rhetorical",
+        "rewards rhaena",
+    ]
+    for phrase in forbidden_phrases:
+        assert phrase not in raw_text, f"Found QA-style testing phrase: {phrase!r}"
+
+
 def test_select_personas_handles_all_subset_and_invalid_id() -> None:
     personas = load_personas(PERSONAS_PATH)
     assert len(select_personas(personas, "all")) == 12

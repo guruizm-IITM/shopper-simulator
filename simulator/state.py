@@ -6,7 +6,10 @@ from datetime import UTC, datetime
 from enum import Enum
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+EVALUATOR_REVISION = "p1.1"
+PROMPT_REVISION = "p1.1"
 
 
 class TerminationReason(str, Enum):
@@ -73,6 +76,69 @@ class ShopperState(BaseModel):
                 self.shown_products.append(summary)
 
 
+class BudgetUpdate(BaseModel):
+    """Explicit budget update semantics: unchanged, set, or clear."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    operation: Literal["unchanged", "set", "clear"] = "unchanged"
+    amount_inr: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _validate_operation(self) -> BudgetUpdate:
+        if self.operation == "set" and self.amount_inr is None:
+            raise ValueError("budget_update.amount_inr is required when operation='set'.")
+        if self.operation != "set" and self.amount_inr is not None:
+            raise ValueError(
+                f"budget_update.amount_inr must be omitted/null when operation={self.operation!r}."
+            )
+        return self
+
+
+class PreferencesUpdate(BaseModel):
+    """Explicit preference update semantics: unchanged, replace, or clear."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    operation: Literal["unchanged", "replace", "clear"] = "unchanged"
+    values: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _validate_operation(self) -> PreferencesUpdate:
+        non_empty = [item.strip() for item in self.values if item.strip()]
+        if self.operation == "replace" and not non_empty:
+            raise ValueError(
+                "preferences_update.values must include at least one non-empty value "
+                "when operation='replace'; use operation='clear' to clear preferences."
+            )
+        if self.operation != "replace" and self.values:
+            raise ValueError(
+                f"preferences_update.values must be empty when operation={self.operation!r}."
+            )
+        return self
+
+
+class ObjectiveUpdate(BaseModel):
+    """Explicit shopping objective update semantics: unchanged or replace."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    operation: Literal["unchanged", "replace"] = "unchanged"
+    value: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_operation(self) -> ObjectiveUpdate:
+        if self.operation == "replace" and (self.value is None or not self.value.strip()):
+            raise ValueError(
+                "objective_update.value must be non-empty when operation='replace'."
+            )
+        if self.operation == "unchanged" and self.value is not None:
+            raise ValueError(
+                "objective_update.value must be omitted/null when operation='unchanged'."
+            )
+        return self
+
+
 class TurnRecord(BaseModel):
     turn_number: int = Field(ge=1)
     customer_message: str
@@ -82,6 +148,7 @@ class TurnRecord(BaseModel):
     latency_ms: float | None = None
     api_error: str | None = None
     shopper_thought: str | None = None
+    shopper_state_at_send: ShopperState | None = None
     shopper_state_after: ShopperState | None = None
 
 
@@ -98,18 +165,30 @@ class ShopperRating(BaseModel):
 class AnalystFinding(BaseModel):
     category: Literal[
         "context_retention_problems",
+        "lost_budget_or_preferences",
         "irrelevant_recommendations",
+        "non_actionable_recommendations",
         "repetitive_responses",
         "unsupported_claims",
+        "overconfident_product_claims",
         "poor_clarification_behaviour",
         "robotic_responses",
         "changing_requirements_handling",
+        "purchase_assistance_and_next_steps",
+        "unresolved_purchase_intent",
         "frustration_and_abandonment",
     ]
     severity: Literal["low", "medium", "high"]
     turn_numbers: list[int] = Field(default_factory=list)
     evidence: str = Field(min_length=1)
     note: str = Field(min_length=1)
+
+    @field_validator("turn_numbers")
+    @classmethod
+    def _validate_turn_numbers(cls, values: list[int]) -> list[int]:
+        if any(turn < 1 for turn in values):
+            raise ValueError("Analyst finding turn_numbers must be positive integers (>= 1).")
+        return sorted(set(values))
 
 
 class AnalystDiagnosis(BaseModel):
@@ -125,7 +204,9 @@ class SimulationResult(BaseModel):
     run_id: str
     started_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     completed_at: datetime | None = None
-    is_mock: bool = False
+    is_mock: bool | None = None
+    evaluator_revision: str | None = None
+    prompt_revision: str | None = None
     persona_id: str
     persona_name: str
     repetition_index: int = Field(default=1, ge=1)
@@ -133,6 +214,7 @@ class SimulationResult(BaseModel):
     simulator_model: str
     conversation_id: str | None = None
     termination_reason: TerminationReason
+    termination_normalization_note: str | None = None
     total_turns: int = Field(ge=0)
     api_errors: list[str] = Field(default_factory=list)
     total_latency_ms: float = Field(default=0.0, ge=0.0)
@@ -143,3 +225,11 @@ class SimulationResult(BaseModel):
     shopper_rating: ShopperRating | None = None
     analyst_diagnosis: AnalystDiagnosis | None = None
     analyst_error: str | None = None
+
+    @property
+    def run_mode(self) -> Literal["mock", "live", "unknown"]:
+        if self.is_mock is True:
+            return "mock"
+        if self.is_mock is False:
+            return "live"
+        return "unknown"
